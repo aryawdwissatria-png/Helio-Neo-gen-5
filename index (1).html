@@ -1,0 +1,123 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000"><title>Helio Neo gen 5</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:dark;--bg:#000;--fg:#f2f2f2;--dim:#999;--red:#e0243a}
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;max-width:480px;margin:auto}
+header,nav{display:flex;align-items:center;justify-content:space-between;padding:10px 16px}
+header{gap:10px;justify-content:flex-start;font:700 19px Georgia,serif;padding-top:calc(10px + env(safe-area-inset-top))}
+header img{width:34px;height:34px;border-radius:50%}
+nav{justify-content:space-around;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+button{background:none;border:0;color:var(--fg);font:14px system-ui,sans-serif;cursor:pointer;padding:6px 10px}
+#feed{flex:1;min-height:0;overflow-y:auto;scroll-snap-type:y mandatory}
+section{height:100%;scroll-snap-align:start;scroll-snap-stop:always;position:relative}
+video{width:100%;height:100%;object-fit:cover}
+.info{position:absolute;left:14px;bottom:16px;right:80px;text-shadow:0 1px 4px #000}
+.side{position:absolute;right:8px;bottom:16px;display:flex;flex-direction:column;gap:14px;text-shadow:0 1px 4px #000}
+.side button{font-size:13px}.side b{display:block;font-size:28px;font-weight:400}
+.on{color:var(--red)}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;color:var(--dim)}
+.empty img{width:180px;border-radius:50%}
+dialog{margin:auto auto 0;width:100%;max-width:480px;background:#161616;color:var(--fg);border:0;border-radius:16px 16px 0 0;padding:16px}
+#list{max-height:40vh;overflow:auto;margin:10px 0}#list p{padding:6px 0}
+input[type=text]{width:100%;padding:10px;background:#000;color:var(--fg);border:1px solid #444;border-radius:8px;font-size:16px}
+#gate{position:fixed;inset:0;z-index:9;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:32px;text-align:center;font:20px/1.5 Georgia,serif}
+#gate[hidden]{display:none}#gate img{width:220px;border-radius:50%;animation:fade 3s ease both}
+#gate button{border:1px solid var(--red);border-radius:30px;padding:12px 32px;font-size:16px}
+@keyframes fade{from{opacity:0;transform:scale(.9)}}
+.sigil{position:absolute;width:44px;height:44px;fill:none;stroke:var(--fg);stroke-width:1.5;opacity:.35;pointer-events:none;animation:float 5s ease-in-out infinite alternate}
+@keyframes float{to{transform:translateY(-16px) rotate(8deg);opacity:.75}}
+@media(prefers-reduced-motion:reduce){.sigil{animation:none}}
+</style></head><body>
+<div id="gate"><img src="icon.png" alt=""><p id="say">Kamu yakin mau masuk?</p><button id="enter">Masuk</button></div>
+<header><img src="icon.png" alt="">Helio Neo gen 5</header>
+<main id="feed"></main>
+<nav><button id="home">Beranda</button><button id="shuffle">Acak</button><button id="add">＋ Tambah video</button><button id="liked">Disukai</button></nav>
+<input id="file" type="file" accept="video/*" multiple hidden>
+<dialog id="dlg"><button id="close">Tutup</button><div id="list"></div><form id="form"><input id="text" type="text" placeholder="Tulis komentar, lalu tekan Enter"></form></dialog>
+<script>
+const $=id=>document.getElementById(id), feed=$('feed');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let videos=[], likes=load('likes',{}), comments=load('comments',{}), muted=true, current;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const watch=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;e.isIntersecting&&$('gate').hidden?v.play().catch(()=>{}):v.pause()}),{threshold:.7});
+
+const secret=x=>/^rahasia/i.test(x.name), night=()=>new Date().getHours()<5;
+function render(list=videos){
+  list=list.filter(x=>!secret(x)||night());
+  watch.disconnect();feed.innerHTML='';
+  if(!list.length){feed.innerHTML='<section class="empty"><img src="icon.png" alt=""><p>Belum ada video di sini.<br>Unggah file .mp4 ke repositori GitHub, atau tekan “Tambah video”.</p></section>';return}
+  list.forEach(x=>{
+    const s=document.createElement('section');
+    s.innerHTML='<video loop playsinline preload="metadata"></video><div class="info"><strong></strong><p>Video buatan AI</p></div><div class="side"><button class="l"><b>♥</b>Suka</button><button class="c"><b>💬</b>Komentar</button><button class="s"><b>↗</b>Bagikan</button><button class="m"><b>🔊</b>Suara</button></div>';
+    const v=s.querySelector('video'), l=s.querySelector('.l');
+    v.src=x.url;v.muted=muted;
+    s.querySelector('strong').textContent=x.name.replace(/\.\w+$/,'').replace(/[-_]/g,' ');
+    l.classList.toggle('on',!!likes[x.name]);
+    l.onclick=()=>{likes[x.name]=!likes[x.name];save('likes',likes);l.classList.toggle('on',likes[x.name])};
+    v.onclick=()=>v.paused?v.play():v.pause();
+    s.querySelector('.m').onclick=()=>{muted=!muted;document.querySelectorAll('video').forEach(e=>e.muted=muted)};
+    s.querySelector('.c').onclick=()=>{current=x.name;showComments();$('dlg').showModal()};
+    s.querySelector('.s').onclick=async e=>{const url=x.url.startsWith('blob:')?location.href:new URL(x.url,location.href).href;
+      try{if(navigator.share)await navigator.share({url});else{await navigator.clipboard.writeText(url);e.target.textContent='Tersalin'}}catch(_){}};
+    feed.append(s);watch.observe(v);
+  });
+  feed.scrollTop=0;
+}
+function showComments(){
+  $('list').innerHTML='';
+  (comments[current]||[]).forEach(t=>{const p=document.createElement('p');p.textContent=t;$('list').append(p)});
+}
+$('form').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;(comments[current]??=[]).push(t);save('comments',comments);$('text').value='';showComments()};
+$('close').onclick=()=>$('dlg').close();
+$('home').onclick=()=>render();
+$('shuffle').onclick=()=>render(shuffle(videos));
+$('liked').onclick=()=>render(videos.filter(x=>likes[x.name]));
+$('add').onclick=()=>$('file').click();
+$('file').onchange=e=>{videos.unshift(...[...e.target.files].map(f=>({name:f.name,url:URL.createObjectURL(f)})));render()};
+
+// Di GitHub Pages: ambil otomatis semua video di repositori
+async function start(){
+  render();
+  if(!location.hostname.endsWith('.github.io'))return;
+  const user=location.hostname.split('.')[0], repo=location.pathname.split('/')[1]||location.hostname;
+  try{
+    const r=await fetch(`https://api.github.com/repos/${user}/${repo.includes('.html')?location.hostname:repo}/contents/`);
+    const files=await r.json();
+    videos.push(...shuffle(files.filter(f=>/\.(mp4|webm)$/i.test(f.name)).map(f=>({name:f.name,url:encodeURIComponent(f.name)}))));
+    render();
+  }catch(e){}
+}
+const riddles=['Yang kamu cari juga sedang mencarimu.','Jangan percaya senyum yang dilukis.','Pintu kedua terbuka saat semua tertidur.','Lima ketukan. Hanya itu yang ia minta.','Ada satu wajah yang belum kamu lihat.'];
+let step=0;
+$('enter').onclick=()=>{
+  if(!step++){$('say').textContent=riddles[Math.random()*riddles.length|0];$('enter').textContent='Lanjut'}
+  else{$('gate').hidden=true;document.querySelector('video')?.play().catch(()=>{})}
+};
+let taps=0,timer;
+document.querySelector('header img').onclick=()=>{
+  clearTimeout(timer);timer=setTimeout(()=>taps=0,1500);
+  if(++taps<5)return;
+  taps=0;const n=videos.filter(secret).length;
+  $('say').textContent=!night()?`Ruang rahasia menyimpan ${n} video. Kembali setelah jam 12 malam.`:n?`Kamu menemukannya. ${n} video rahasia menunggu.`:'Ruangan ini masih kosong.';
+  $('enter').textContent=night()&&n?'Lihat':'Kembali';
+  step=1;$('gate').hidden=false;
+  if(night()&&n)render(videos.filter(secret));
+};
+const sigils=[
+ 'M2 24Q24 2 46 24Q24 46 2 24ZM24 16a8 8 0 1 0 .1 0',
+ 'M32 4A21 21 0 1 0 44 34A17 17 0 0 1 32 4Z',
+ 'M16 6a10 10 0 1 0 .1 0M16 26V44M16 36h9M16 43h9',
+ 'M10 4H38M10 44H38M12 4C12 20 36 28 36 44M36 4C36 20 12 28 12 44',
+ 'M24 3L37 43L3 18H45L11 43Z',
+ 'M24 4L44 40H4ZM24 20a6 8 0 1 0 .1 0',
+ 'M24 4L40 24L24 44L8 24ZM8 24H40',
+ 'M6 10Q24 2 42 10Q42 38 24 45Q6 38 6 10ZM13 20l8 3M35 20l-8 3M16 33q8 6 16 0'];
+[[6,8],[78,6],[4,42],[82,38],[10,72],[76,74],[42,3],[44,86]].forEach(([x,y],i)=>{
+  $('gate').insertAdjacentHTML('beforeend',`<svg class="sigil" viewBox="0 0 48 48" style="left:${x}%;top:${y}%;animation-delay:-${i*.7}s" aria-hidden="true"><path d="${sigils[i]}"/></svg>`);
+});
+start();
+</script></body></html>
